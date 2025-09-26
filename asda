@@ -1,0 +1,146 @@
+unit Unit1;
+
+interface
+
+uses
+  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants, System.Classes,
+  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls,
+  System.Net.URLClient, System.Net.HttpClient, System.Net.HttpClientComponent,
+  System.JSON;
+
+type
+  TForm1 = class(TForm)
+    EdtNumber: TEdit;
+    btnCadastrar: TButton;
+    btnPesquisar: TButton;
+    NetHTTPClient1: TNetHTTPClient;
+    EdtName: TEdit;
+    procedure btnCadastrarClick(Sender: TObject);
+    procedure btnPesquisarClick(Sender: TObject);
+  private
+    procedure CadastrarNumero(Number: Integer; Nome: string);
+  public
+    { Public declarations }
+  end;
+
+var
+  Form1: TForm1;
+
+implementation
+
+{$R *.dfm}
+
+procedure TForm1.btnCadastrarClick(Sender: TObject);
+var
+  Num: Integer;
+  Nome: string;
+begin
+  if TryStrToInt(EdtNumber.Text, Num) then
+  begin
+    Nome := EdtName.Text;
+    if Nome.Trim = '' then
+      ShowMessage('Digite um nome.')
+    else
+      CadastrarNumero(Num, Nome);
+  end
+  else
+    ShowMessage('Digite um número válido.');
+end;
+
+procedure TForm1.btnPesquisarClick(Sender: TObject);
+var
+  Response: IHTTPResponse;
+  URL: string;
+  Numbers: string;
+  JSONValue, Item: TJSONValue;
+  JSONArray: TJSONArray;
+  I: Integer;
+  Nome: string;
+begin
+  Numbers := EdtNumber.Text;
+  if Numbers = '' then
+  begin
+    ShowMessage('Digite um número para pesquisar.');
+    Exit;
+  end;
+
+  URL := 'http://127.0.0.1:5000/search?numbers=' + Numbers;
+
+  try
+    Response := NetHTTPClient1.Get(URL);
+    if Response.StatusCode = 200 then
+    begin
+      JSONValue := TJSONObject.ParseJSONValue(Response.ContentAsString);
+      try
+        if Assigned(JSONValue) and (JSONValue is TJSONObject) then
+        begin
+          JSONArray := (JSONValue as TJSONObject).GetValue<TJSONArray>('results');
+          if Assigned(JSONArray) then
+          begin
+            for I := 0 to JSONArray.Count - 1 do
+            begin
+              Item := JSONArray.Items[I];
+              Nome := (Item as TJSONObject).GetValue<string>('name');
+              if (Nome <> '') and (Nome <> 'null') then
+                ShowMessage('Usuário já cadastrado: ' + Nome)
+              else
+                ShowMessage('Usuário não encontrado.');
+            end;
+          end;
+        end
+        else
+          ShowMessage('Resposta inválida da API.');
+      finally
+        JSONValue.Free;
+      end;
+    end
+    else
+      ShowMessage('Erro na pesquisa: ' + Response.StatusText);
+  except
+    on E: Exception do
+      ShowMessage('Erro ao conectar à API: ' + E.Message);
+  end;
+end;
+
+procedure TForm1.CadastrarNumero(Number: Integer; Nome: string);
+var
+  JSONToSend: TStringStream;
+  Response: IHTTPResponse;
+  JSONObj, RespJSON: TJSONObject;
+  Headers: TNetHeaders;
+  Msg: string;
+begin
+  JSONObj := TJSONObject.Create;
+  try
+    JSONObj.AddPair('number', TJSONNumber.Create(Number));
+    JSONObj.AddPair('name', Nome);
+
+    JSONToSend := TStringStream.Create(JSONObj.ToString, TEncoding.UTF8);
+    try
+      SetLength(Headers, 1);
+      Headers[0].Name := 'Content-Type';
+      Headers[0].Value := 'application/json';
+
+      Response := NetHTTPClient1.Post('http://127.0.0.1:5000/register', JSONToSend, nil, Headers);
+
+      RespJSON := TJSONObject.ParseJSONValue(Response.ContentAsString) as TJSONObject;
+      try
+        if Assigned(RespJSON) then
+        begin
+          Msg := RespJSON.GetValue<string>('msg');
+          ShowMessage(Msg);
+        end
+        else
+          ShowMessage('Resposta inválida da API.');
+      finally
+        RespJSON.Free;
+      end;
+    finally
+      JSONToSend.Free;
+    end;
+  finally
+    JSONObj.Free;
+  end;
+end;
+
+end.

@@ -109,6 +109,7 @@ var
   JSONObj, RespJSON: TJSONObject;
   Headers: TNetHeaders;
   Msg: string;
+  Alarm: Boolean;
 begin
   JSONObj := TJSONObject.Create;
   try
@@ -128,7 +129,12 @@ begin
         if Assigned(RespJSON) then
         begin
           Msg := RespJSON.GetValue<string>('msg');
-          ShowMessage(Msg);
+
+          // Verifica se existe o campo "alarm"
+          if RespJSON.TryGetValue<Boolean>('alarm', Alarm) and Alarm then
+            ShowMessage('⚠️ Atenção: 5 cadastros realizados!')
+          else
+            ShowMessage(Msg);
         end
         else
           ShowMessage('Resposta inválida da API.');
